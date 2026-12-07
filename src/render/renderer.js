@@ -225,7 +225,7 @@ export function createRenderer(canvas) {
     'u_tileDark', 'u_tileMid', 'u_tileBright', 'u_groutCol',
     'u_skyDeep', 'u_skyMid', 'u_skyBright', 'u_causticTint',
     'u_shaftStrength', 'u_biolum', 'u_nightGlow',
-    'u_lightning', 'u_rain', 'u_organicScale', 'u_bedWeights',
+    'u_lightning', 'u_rain', 'u_rainTime', 'u_organicScale', 'u_bedWeights',
     'u_koiCount', 'u_koiPos', 'u_koiMeta', 'u_lanternCount', 'u_lanterns',
   ]);
   gl.useProgram(waterProg);
@@ -412,6 +412,7 @@ export function createRenderer(canvas) {
       gl.uniform1f(waterU.u_nightGlow, activeTheme.nightGlow);
       gl.uniform1f(waterU.u_lightning, lightning);
       gl.uniform1f(waterU.u_rain, rainIntensity);
+      gl.uniform1f(waterU.u_rainTime, timeSeconds);
       gl.uniform1f(waterU.u_organicScale, currentOrganicScale);
       gl.uniform3fv(waterU.u_bedWeights, activeBedWeights);
       const koiCount = koiData && koiData.count > 0 ? koiData.count : 0;

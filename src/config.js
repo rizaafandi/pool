@@ -80,18 +80,18 @@ export const CLAP = {
 };
 
 export const RAIN = {
-  minIntervalMs: 85,
-  maxIntervalMs: 190,
+  minIntervalMs: 55,
+  maxIntervalMs: 130,
   minRadius: 0.014,
   maxRadius: 0.024,
   minStrength: -0.022,
   maxStrength: -0.038,
-  ambientStreaks: 48,
+  ambientStreaks: 190,
   windX: -0.06,
   windZ: 0.02,
   minFallDuration: 0.22,
   maxFallDuration: 0.36,
-  splashDuration: 0.44,
+  splashDuration: 0.4,
   firstThunderMinMs: 2200,
   firstThunderMaxMs: 4800,
   minThunderIntervalMs: 7500,
@@ -129,6 +129,21 @@ export const KOI = {
   fleeRadius: 0.72,
   attractRadius: 0.85,
   separationRadius: 0.28,
+  feedSpeed: 0.36,
+  feedY: -0.085,
+  feedSeparation: 0.17,
+  biteRadius: 0.07,
+};
+
+export const FOOD = {
+  perScatter: 18,
+  maxCount: 60,
+  spread: 0.18,
+  boundsX: 0.9,
+  boundsZ: 0.5,
+  dropHeight: 0.7,
+  gravity: 2.2,
+  lifetime: 22,
 };
 
 export const LANTERNS = {

@@ -58,10 +58,15 @@ export function createKoi(options = {}) {
       seed: p.seed,
       dartTimer: 0,
       wanderOffset: i * 2.13 + 0.4,
+      chewTimer: 0,
+      lingerTimer: 0,
+      foodX: 0,
+      foodZ: 0,
     });
   }
 
   let interest = null;
+  let foodAge = 0;
   const pos = new Float32Array(MAX_KOI * 4);
   const meta = new Float32Array(MAX_KOI * 4);
 
@@ -135,11 +140,12 @@ export function createKoi(options = {}) {
       }
     },
 
-    step(dtSeconds) {
+    step(dtSeconds, pellets = [], onEat = null) {
       if (!enabled) return pack();
       const dt = clamp(dtSeconds || 0, 0, 0.05);
       if (dt <= 0) return pack();
       elapsed += dt;
+      foodAge = pellets.length > 0 ? foodAge + dt : 0;
 
       const centerZ = (KOI.minZ + KOI.maxZ) * 0.5;
       const halfZ = (KOI.maxZ - KOI.minZ) * 0.5;
@@ -154,6 +160,42 @@ export function createKoi(options = {}) {
           + Math.sin(elapsed * 0.23 + f.wanderOffset * 1.9) * 0.28;
         let desiredTurn = wander * 0.85;
 
+        // Feeding: head for the pellet nearest the mouth, then mill around the spot for a while
+        f.chewTimer = Math.max(0, f.chewTimer - dt);
+        let food = null;
+        let foodDist = Infinity;
+        // Each koi notices the splash a beat apart so the school doesn't turn in lockstep
+        if (f.dartTimer <= 0 && foodAge > f.seed * 0.9) {
+          const mouthX = f.x + Math.cos(f.heading) * f.length * 0.45;
+          const mouthZ = f.z + Math.sin(f.heading) * f.length * 0.45;
+          for (const p of pellets) {
+            if (p.eaten) continue;
+            const reach = Math.min(Math.hypot(p.x - mouthX, p.z - mouthZ), Math.hypot(p.x - f.x, p.z - f.z));
+            if (reach < foodDist) {
+              food = p;
+              foodDist = reach;
+            }
+          }
+        }
+        if (food) {
+          f.foodX = food.x;
+          f.foodZ = food.z;
+          f.lingerTimer = 2.5 + f.seed * 2;
+          if (foodDist < KOI.biteRadius && f.chewTimer <= 0) {
+            food.eaten = true;
+            f.chewTimer = 1.4 + f.seed;
+            if (onEat) onEat(food);
+          }
+        } else {
+          f.lingerTimer = Math.max(0, f.lingerTimer - dt);
+        }
+        const feeding = f.dartTimer <= 0 && f.lingerTimer > 0;
+        const foodGap = feeding ? Math.hypot(f.foodX - f.x, f.foodZ - f.z) : 0;
+        const foodTurn = feeding ? wrapAngle(Math.atan2(f.foodZ - f.z, f.foodX - f.x) - f.heading) : 0;
+        // Once the food is gone they circle the spot instead of piling onto one point
+        if (food) desiredTurn = wander * 0.2 + foodTurn * 4.2;
+        else if (feeding && foodGap > 0.3) desiredTurn = foodTurn * 1.2;
+
         // Soft elliptical boundary steering so fish curve gracefully inside the pool view
         const nx = f.x / Math.max(0.1, halfX);
         const nz = (f.z - centerZ) / Math.max(0.1, halfZ);
@@ -164,7 +206,8 @@ export function createKoi(options = {}) {
           desiredTurn += wrapAngle(toCenter - f.heading) * (1.85 * edgePull);
         }
 
-        // Separation from neighboring koi
+        // Separation from neighboring koi (feeding fish tolerate a much tighter crowd)
+        const sepRadius = food ? KOI.feedSeparation : KOI.separationRadius;
         let sepX = 0;
         let sepZ = 0;
         for (let j = 0; j < fish.length; j++) {
@@ -173,19 +216,19 @@ export function createKoi(options = {}) {
           const dx = f.x - other.x;
           const dz = f.z - other.z;
           const dist = Math.hypot(dx, dz);
-          if (dist > 0.001 && dist < KOI.separationRadius) {
-            const push = (1 - dist / KOI.separationRadius) / dist;
+          if (dist > 0.001 && dist < sepRadius) {
+            const push = (1 - dist / sepRadius) / dist;
             sepX += dx * push;
             sepZ += dz * push;
           }
         }
         if (sepX !== 0 || sepZ !== 0) {
           const sepAngle = Math.atan2(sepZ, sepX);
-          desiredTurn += wrapAngle(sepAngle - f.heading) * 1.5;
+          desiredTurn += wrapAngle(sepAngle - f.heading) * (food ? 1.1 : 1.5);
         }
 
         // Calm curiosity toward resting pointer/hand if not darting
-        if (interest && f.dartTimer <= 0.05) {
+        if (interest && !feeding && f.dartTimer <= 0.05) {
           const dx = interest.x - f.x;
           const dz = interest.z - f.z;
           const dist = Math.hypot(dx, dz);
@@ -196,7 +239,7 @@ export function createKoi(options = {}) {
           }
         }
 
-        const maxTurnRate = f.dartTimer > 0 ? 4.2 : 1.95;
+        const maxTurnRate = f.dartTimer > 0 ? 4.2 : (feeding ? 3.4 : 1.95);
         const turnDelta = clamp(desiredTurn * dt, -maxTurnRate * dt, maxTurnRate * dt);
         f.heading = wrapAngle(f.heading + turnDelta);
 
@@ -210,6 +253,12 @@ export function createKoi(options = {}) {
         const strokeDrive = glideCycle * glideCycle; // gentle propulsion strokes separated by calm glides
         if (f.dartTimer > 0) {
           f.dartTimer = Math.max(0, f.dartTimer - dt);
+        } else if (feeding) {
+          // Rush in, brake on arrival, and slow further to pivot toward food behind them
+          const rush = food ? clamp(foodGap * 1.2, 0.07, KOI.feedSpeed) : f.baseSpeed * 0.8;
+          const pivot = food ? Math.max(0.4, Math.cos(foodTurn * 0.5)) : 1;
+          f.speed += (rush * pivot - f.speed) * Math.min(1, dt * 4);
+          f.targetY = KOI.feedY - f.seed * 0.045; // layered, so a tight crowd still reads as separate fish
         } else {
           const cruisePulse = f.baseSpeed * (0.80 + 0.34 * strokeDrive);
           f.speed += (cruisePulse - f.speed) * Math.min(1, dt * 2.4);
@@ -224,6 +273,11 @@ export function createKoi(options = {}) {
         // Advance forward along heading
         f.x += Math.cos(f.heading) * f.speed * dt;
         f.z += Math.sin(f.heading) * f.speed * dt;
+        // Crowded feeders jostle each other apart
+        if (feeding) {
+          f.x += sepX * 0.1 * dt;
+          f.z += sepZ * 0.1 * dt;
+        }
 
         // Hard safety clamp well outside soft turn zone
         f.x = clamp(f.x, -halfX * 1.25, halfX * 1.25);

@@ -20,9 +20,14 @@ An interactive real-time WebGL2 swimming pool & water caustics simulation featur
   - Real-time **inverted mirror reflection** of the water directly beneath each button, curved lens refraction with subtle chromatic rim dispersion, upward caustic bounce lighting, Fresnel rim highlights, and responsive mobile-friendly layout wrapping.
   - Clicking any UI button sends a gentle ripple into the water directly beneath it.
 - **Interactive Rain Mode (`R`)**
-  - Parallax diagonal falling raindrops with optical refraction edges and glistening teardrop tips.
+  - Layered rain streaks (fine drizzle, heavier drops, out-of-focus near drops) that lean and thicken with slow wind gusts.
+  - Hundreds of raindrop rings rendered in the water shader, an overcast grade, and a rebound jet on each close impact.
   - Synchronized surface impact: when a targeted raindrop reaches the water surface, it triggers a 3D heightfield ripple, a perspective-foreshortened surface splash crown with airborne water beads, and a synthesized droplet plink sound.
   - Continuous pink-filtered ambient rainfall soundscape that fades in and out smoothly.
+- **Koi Feeding (`F`)**
+  - Sprinkle pellets from above; the koi rise, crowd around the food, eat it, then mill about before drifting off.
+- **Record Player (`V`, `N`)**
+  - A spinning vinyl with four generative ambient records (Still water, Koto garden, Singing bowls, Music box), transport buttons, and volume. Synthesized live, no audio files.
 - **Floating Blossoms (`P`)**
   - 3D-projected floating flowers that bob with the Gerstner swell, drift away from nearby touch/hand/rain ripples, and pass naturally underneath the floating glass UI buttons.
 - **Procedural Web Audio Engine (`M`)**
@@ -46,6 +51,9 @@ An interactive real-time WebGL2 swimming pool & water caustics simulation featur
 | Switch theme (**Sunlit**, **Sunset**, **Night**, **Biolum**) | Click theme pill in top-left toolbar | `1`, `2`, `3`, `4` |
 | Toggle **Rain** mode (visual raindrops + rain audio) | Click `Rain` pill | `R` |
 | Drop a **Floating Petal** | Click `Petal` pill | `P` |
+| **Feed the koi** | Click `Feed` pill (the key drops food at the pointer) | `F` |
+| Play / pause **music** | Click the record or play button (bottom-left) | `V` |
+| Next **record** | Skip button, or pick one from the list | `N` |
 | Toggle **Sound** mute | Click `Sound` pill | `M` |
 | Enable **Webcam Hand Gestures** | Click `Use hand gesture` button (top-right) | — |
 | Toggle **Camera Preview** (once camera is active) | Click `Hide camera` / `Show camera` pill | `C` |
@@ -100,6 +108,7 @@ water-caustics/
 │   ├── gl.js                       # WebGL2 context, shader compiler, and float FBO helpers
 │   ├── math.js                     # Matrix math (perspective, lookAt, ray-plane intersection)
 │   ├── audio/
+│   │   ├── ambientMusic.js         # Generative ambient records for the player
 │   │   └── waterAudio.js           # Procedural Web Audio synthesizer & ambient rain bed
 │   ├── input/
 │   │   ├── touch.js                # NDC ray-casting onto displaced water surface
@@ -115,9 +124,11 @@ water-caustics/
 │   │   ├── gerstner.js             # CPU-side Gerstner wave evaluation for ray hits & floaters
 │   │   ├── heightfield.js          # CPU reference heightfield solver
 │   │   ├── floaters.js             # Floating blossom physics & 3D-to-HUD projection
+│   │   ├── food.js                 # Fish food pellets: fall, float, get eaten
 │   │   └── rain.js                 # Falling raindrop streaks, impact splashes, and ripple emitter
 │   └── ui/
 │       ├── buttonReflections.js    # DOM button rect tracker & theme CSS variable generator
-│       └── overlay.js              # 2D HUD renderer (blossoms, raindrops, splashes, hand indicators)
-└── tests/                          # Vitest unit test suite (12 test files)
+│       ├── overlay.js              # 2D HUD renderer (blossoms, food, raindrops, splashes, hand indicators)
+│       └── recordPlayer.js         # Vinyl record player controls
+└── tests/                          # Vitest unit test suite
 ```

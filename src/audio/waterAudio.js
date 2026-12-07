@@ -51,7 +51,7 @@ export function createWaterAudio({ AudioContextCtor = getDefaultAudioCtor() } = 
     }
 
     if (!rainNoiseBuffer && c.createBuffer) {
-      const length = Math.max(1, Math.floor(rate * 2.4));
+      const length = Math.max(1, Math.floor(rate * 4.8));
       const buffer = c.createBuffer(1, length, rate);
       const data = buffer.getChannelData(0);
       let b0 = 0;
@@ -71,6 +71,17 @@ export function createWaterAudio({ AudioContextCtor = getDefaultAudioCtor() } = 
         patterEnv *= 0.994;
         const sample = (b0 + b1 + b2 + white * (0.14 + patterEnv * 0.24)) * 0.48;
         data[i] = sample;
+      }
+      // Thousands of tiny drop-on-water ticks turn the hiss into audible individual rain
+      for (let n = Math.floor((length / rate) * 140); n > 0; n--) {
+        const startAt = Math.floor(Math.random() * length);
+        const span = Math.floor(rate * (0.003 + Math.random() * 0.012));
+        const freq = 900 + Math.random() * 3800;
+        const amp = 0.03 + Math.pow(Math.random(), 4) * 0.4;
+        for (let i = 0; i < span && startAt + i < length; i++) {
+          const k = i / span;
+          data[startAt + i] += Math.sin((i / rate) * freq * (1 + k * 0.35) * Math.PI * 2) * Math.exp(-k * 5) * amp;
+        }
       }
       // Crossfade loop seam so looping rainfall is completely click-free
       for (let i = 0; i < fadeSamples; i++) {
@@ -158,7 +169,7 @@ export function createWaterAudio({ AudioContextCtor = getDefaultAudioCtor() } = 
 
         const lowpass = c.createBiquadFilter();
         lowpass.type = 'lowpass';
-        lowpass.frequency.setValueAtTime(2700, t);
+        lowpass.frequency.setValueAtTime(5600, t);
         lowpass.Q.setValueAtTime(0.65, t);
 
         const gain = c.createGain();

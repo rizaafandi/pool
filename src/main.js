@@ -1,3 +1,4 @@
+import { createAmbientMusic } from './audio/ambientMusic.js';
 import { createWaterAudio } from './audio/waterAudio.js';
 import {
   CAMERA,
@@ -24,6 +25,7 @@ import { createAdaptiveQuality } from './perf/adaptiveQuality.js';
 import { createDayCycle, sunDirFromNdc } from './sim/dayCycle.js';
 import { resolveBuoyantCollisions } from './sim/buoyantCollisions.js';
 import { createFloaters, projectFloater } from './sim/floaters.js';
+import { createFood } from './sim/food.js';
 import { createKoi } from './sim/koi.js';
 import { createLanterns, projectLantern } from './sim/lanterns.js';
 import { createRain } from './sim/rain.js';
@@ -31,6 +33,7 @@ import { createSplashes } from './sim/splashes.js';
 import { createButtonReflectionTracker, themeCssVars } from './ui/buttonReflections.js';
 import { createControlsMenu } from './ui/controlsMenu.js';
 import { createOverlay } from './ui/overlay.js';
+import { createRecordPlayer } from './ui/recordPlayer.js';
 
 const canvas = document.querySelector('#pool');
 const hudCanvas = document.querySelector('#hud');
@@ -48,6 +51,7 @@ const rainButton = document.querySelector('#rain-toggle');
 const petalsButton = document.querySelector('#petals-toggle');
 const lanternButton = document.querySelector('#lantern-toggle');
 const koiButton = document.querySelector('#koi-toggle');
+const feedButton = document.querySelector('#feed-button');
 const bedButton = document.querySelector('#bed-toggle');
 const waterButton = document.querySelector('#water-toggle');
 const soundButton = document.querySelector('#sound-toggle');
@@ -154,6 +158,8 @@ const handTracker = createHandTracker();
 const audio = createWaterAudio();
 const floaters = createFloaters();
 const koi = createKoi();
+const food = createFood();
+const music = createAmbientMusic();
 const lanterns = createLanterns();
 const dayCycle = createDayCycle();
 const rain = createRain();
@@ -179,6 +185,7 @@ const pendingDrops = new Map();
 let lastProjectedFloaters = [];
 let lastProjectedLanterns = [];
 let currentSwellTime = 0;
+let hoverHit = null;
 
 function applyThemeCssVars(theme) {
   const vars = themeCssVars(theme);
@@ -525,10 +532,8 @@ canvas.addEventListener('pointermove', (event) => {
         lastProjectedFloaters,
       );
       updateGrabCursor(Boolean(hoverPick));
-      if (!hoverPick) {
-        const hoverHit = eventHit(event);
-        if (hoverHit) koi.setInterest(hoverHit.x, hoverHit.z, true);
-      }
+      hoverHit = eventHit(event);
+      if (!hoverPick && hoverHit) koi.setInterest(hoverHit.x, hoverHit.z, true);
     }
     return;
   }
@@ -571,6 +576,7 @@ canvas.addEventListener('pointermove', (event) => {
   }
 });
 canvas.addEventListener('pointerleave', () => {
+  hoverHit = null;
   koi.setInterest(0, 0, false);
   updateGrabCursor(false);
 });
@@ -661,6 +667,50 @@ if (koiButton) {
   });
 }
 
+function feedFish(at = null, fromButton = false) {
+  audio.unlock();
+  if (!koi.isEnabled()) toggleKoi();
+  food.scatter(
+    at ? at.x : (Math.random() - 0.5) * 1.1,
+    at ? at.z : (Math.random() - 0.5) * 0.6,
+  );
+  if (fromButton && feedButton) rippleUnderElement(feedButton);
+}
+
+if (feedButton) {
+  feedButton.addEventListener('click', () => {
+    feedFish(null, true);
+  });
+}
+
+function eatPellet(pellet) {
+  queueDrop(`bite:${pellet.id}`, {
+    x: pellet.x,
+    z: pellet.z,
+    u: pellet.x / (2 * POOL.halfExtent) + 0.5,
+    v: pellet.z / (2 * POOL.halfExtent) + 0.5,
+    radius: 0.018,
+    strength: -0.03,
+  });
+  splashes.spawnTap(pellet.x, pellet.z, 0.4, currentSwellTime);
+  audio.playDrop(0.4, performance.now(), Math.max(-0.85, Math.min(0.85, pellet.x / 1.15)));
+}
+
+function setSoundUi(muted) {
+  music.setMuted(muted);
+  syncToggleButton(soundButton, !muted, muted ? 'Sound: Off' : 'Sound');
+}
+
+const player = createRecordPlayer({
+  root: document.querySelector('#player'),
+  music,
+  // Pressing play while everything is muted means "let me hear it"
+  onPlayRequest: () => {
+    if (audio.isMuted()) setSoundUi(audio.toggleMute());
+    audio.unlock();
+  },
+});
+
 function placeLantern(fromButton = false) {
   audio.unlock();
   const placed = lanterns.addRandom(floaters.isEnabled() ? floaters.bodies() : []);
@@ -738,8 +788,7 @@ if (zenExitButton) {
 
 if (soundButton) {
   soundButton.addEventListener('click', () => {
-    const muted = audio.toggleMute();
-    syncToggleButton(soundButton, !muted, muted ? 'Sound: Off' : 'Sound');
+    setSoundUi(audio.toggleMute());
     rippleUnderElement(soundButton);
   });
 }
@@ -799,8 +848,13 @@ window.addEventListener('keydown', (event) => {
       controlsMenu.setDrawerOpen(false);
     }
   } else if (key === 'm') {
-    const muted = audio.toggleMute();
-    syncToggleButton(soundButton, !muted, muted ? 'Sound: Off' : 'Sound');
+    setSoundUi(audio.toggleMute());
+  } else if (key === 'f') {
+    feedFish(hoverHit);
+  } else if (key === 'v') {
+    player.toggle();
+  } else if (key === 'n') {
+    player.next();
   } else if (key === 'c' && hands) {
     overlay.toggle();
     buttonReflections.invalidate();
@@ -1003,6 +1057,10 @@ function frame(now) {
     queueDrop(`petal:${petal.id}`, petal);
     audio.playDrop(0.28, now);
   }
+  for (const pellet of food.step(dt)) {
+    queueDrop(`food:${pellet.id}`, pellet);
+    audio.playDrop(0.18, now);
+  }
 
   const uiPills = buttonReflections.collect(
     getReflectiveUiElements(),
@@ -1011,7 +1069,7 @@ function frame(now) {
     canvas.height,
     dt,
   );
-  const koiData = koi.step(dt);
+  const koiData = koi.step(dt, food.floating(), eatPellet);
   const lanternData = lanterns.pack();
   const lightningIntensity = rainFrame.visuals.lightning ? rainFrame.visuals.lightning.intensity : 0;
   const rainIntensity = rainFrame.visuals.intensity || 0;
@@ -1066,7 +1124,23 @@ function frame(now) {
   }
   lastProjectedFloaters = projectedFloaters;
   lastProjectedLanterns = projectedLanterns;
+  const projectedFood = [];
+  for (const pellet of food.list()) {
+    const p = projectFloater(
+      pellet,
+      CAMERA,
+      aspect,
+      cssWidth,
+      cssHeight,
+      currentSwellTime,
+      WAVES,
+      mvp,
+      hudTheme ? hudTheme.sunDir : null,
+    );
+    if (p) projectedFood.push(p);
+  }
   overlay.draw(indicators, now, {
+    food: projectedFood,
     floaters: projectedFloaters,
     lanterns: projectedLanterns,
     rain: rainFrame.visuals,

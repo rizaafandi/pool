@@ -270,6 +270,7 @@ uniform float u_biolum;
 uniform float u_nightGlow;
 uniform float u_lightning;
 uniform float u_rain;
+uniform float u_rainTime;
 uniform float u_organicScale;
 uniform vec3 u_bedWeights;
 uniform int u_koiCount;
@@ -672,7 +673,7 @@ vec4 sampleKoi(vec2 worldXZ, vec4 kp, vec4 km, vec3 sunWebRgb, vec3 prismCaustic
 
   float nightFactor = clamp(u_nightGlow * (1.0 - u_biolum * 0.65), 0.0, 1.0);
   float moonAmbient = mix(1.0, 0.18, nightFactor);
-  float rainDim = 1.0 - u_rain * 0.25;
+  float rainDim = 1.0 - u_rain * 0.5;
   vec3 sunlitCaustic = mix(u_causticTint, u_sunColor, 0.50);
   vec3 moodTint = mix(vec3(1.0), u_sunColor, 0.24 + nightFactor * 0.28);
 
@@ -867,7 +868,7 @@ vec3 floorColor(vec2 xz) {
     causticWeb(xz, u_time),
     causticWeb(xz - cDisp, u_time)
   );
-  float rainDim = 1.0 - u_rain * 0.30;
+  float rainDim = 1.0 - u_rain * 0.6;
 
   // Directional sunlight illumination; Night mode drops into deep quiet moonlight so lanterns become the main glow
   float nightFactor = clamp(u_nightGlow * (1.0 - u_biolum * 0.65), 0.0, 1.0);
@@ -878,7 +879,7 @@ vec3 floorColor(vec2 xz) {
   vec3 sunlitCaustic = mix(u_causticTint, u_sunColor, 0.46);
   float koiShadow = koiFloorShadow(xz);
   vec3 col = floorAlbedo * (floorLight * (1.0 - koiShadow));
-  col += (sunlitCaustic * sunWebRgb * ((0.52 - u_biolum * 0.34) * rainDim) + mix(prismCaustic, sunlitCaustic * prismCaustic, 0.45)) * sunPoolGrad * causticScale * (1.0 - koiShadow * 0.65);
+  col += (sunlitCaustic * sunWebRgb * (0.52 - u_biolum * 0.34) + mix(prismCaustic, sunlitCaustic * prismCaustic, 0.45)) * rainDim * sunPoolGrad * causticScale * (1.0 - koiShadow * 0.65);
 
   // Warm underwater glow cast downward onto the pool floor beneath floating water lanterns
   if (u_lanternCount > 0) {
@@ -918,8 +919,31 @@ vec3 envColor(vec3 r) {
   col += mix(u_skyBright, u_sunColor, 0.55) * sunHalo * (0.38 * skyDiscScale * (1.0 - u_biolum * 0.7) * clearSky);
   col += u_sunColor * sunCore * (2.4 * skyDiscScale * (1.0 - u_biolum * 0.65) * clearSky);
   vec3 stormSky = mix(u_skyDeep, vec3(0.32, 0.42, 0.54) * skyDiscScale, 0.48);
-  col = mix(col, stormSky, u_rain * 0.38);
+  col = mix(col, stormSky, u_rain * 0.62);
   return col;
+}
+
+// Raindrop rings: each grid cell gets a drop on its own repeating clock, at a new spot every cycle
+vec2 rainRings(vec2 p, float t) {
+  vec2 slope = vec2(0.0);
+  vec2 base = floor(p);
+  for (int j = -1; j <= 1; j++) {
+    for (int i = -1; i <= 1; i++) {
+      vec2 cell = base + vec2(float(i), float(j));
+      float seed = hash21(cell);
+      float clock = t * (1.1 + seed * 0.7) + seed * 13.0;
+      float age = fract(clock);
+      float cycle = mod(floor(clock), 64.0);
+      vec2 jitter = vec2(hash21(cell + cycle * 0.137), hash21(cell.yx - cycle * 0.211));
+      vec2 d = p - cell - jitter;
+      float r = length(d);
+      // Drops differ in size; the fade-in keeps a newborn ring from reading as a bubble
+      float x = r - age * (0.5 + 0.45 * fract(seed * 7.3));
+      float fade = (1.0 - age) * (1.0 - age) * (1.0 - age) * smoothstep(0.0, 0.14, age);
+      slope += d / max(r, 0.001) * (sin(x * 38.0) * exp(-x * x * 170.0) * fade * 1.7);
+    }
+  }
+  return slope;
 }
 
 void main() {
@@ -936,7 +960,11 @@ void main() {
   vec2 simSlope = simGrad * 3.8;
   vec2 swellSlope = vec2(-swellNormal.x / swellNormal.y, -swellNormal.z / swellNormal.y) * 0.16;
   vec2 organicSlope = liquidSlope(v_world.xz, u_time) * u_organicScale;
-  vec2 slope = simSlope + swellSlope + organicSlope;
+  vec2 rainSlope = vec2(0.0);
+  if (u_rain > 0.01) {
+    rainSlope = (rainRings(v_world.xz * 9.0, u_rainTime) + rainRings(v_world.xz * 14.0 + 17.3, u_rainTime * 1.13) * 0.55) * u_rain;
+  }
+  vec2 slope = simSlope + swellSlope + organicSlope + rainSlope * 0.18;
   vec3 N = normalize(vec3(-slope.x, 1.0, -slope.y));
 
   vec3 V = normalize(u_camera - v_world);
@@ -1017,7 +1045,7 @@ void main() {
   float rippleEdge = smoothstep(0.15, 1.05, length(simSlope));
 
   // Keep water crystal clear with crisp sun glints & subtle aerated micro-sparkles
-  float rainSunScale = 1.0 - u_rain * 0.45;
+  float rainSunScale = 1.0 - u_rain * 0.75;
   vec3 col = mix(through, reflected, fresnel);
   col = mix(col, u_skyDeep * 0.85, crease * 0.20);
   col += mix(u_causticTint, u_sunColor, 0.55) * shafts * u_shaftStrength * (1.0 - u_rain * 0.75);
@@ -1058,8 +1086,12 @@ void main() {
     col += mix(u_causticTint, vec3(0.92, 0.98, 1.0), 0.55) * (glint * 0.22 + peakSplash * 0.06) * rainSunScale;
   }
 
-  // Subtle cool overcast atmosphere while raining
-  col = mix(col, col * vec3(0.76, 0.83, 0.92), u_rain * 0.38);
+  // Overcast grade while raining: darker, cooler, less saturated
+  float rainLuma = dot(col, vec3(0.2126, 0.7152, 0.0722));
+  col = mix(col, mix(col, vec3(rainLuma), 0.3) * vec3(0.54, 0.62, 0.72), u_rain * 0.75);
+  // Lit and shaded sides of each raindrop ring so impacts read from above
+  col += mix(u_skyBright, vec3(0.9, 0.95, 1.0), 0.6)
+    * (dot(rainSlope, vec2(-0.6, -0.8)) * 0.1 * (0.08 + 0.6 * clamp(u_sunIntensity, 0.0, 1.4)));
 
   // Periodic storm lightning illuminating the reflected sky, ripple crests, and pool depth
   if (u_lightning > 0.001) {
@@ -1070,7 +1102,7 @@ void main() {
 
   // Bioluminescent mode: active ripples, wakes, and collisions glow vivid neon aqua-cyan
   if (u_biolum > 0.001) {
-    float waveActivity = abs(simH) * 14.0 + abs(simV) * 26.0 + length(simSlope) * 0.55 + splash * 1.5;
+    float waveActivity = abs(simH) * 14.0 + abs(simV) * 26.0 + length(simSlope) * 0.55 + splash * 1.5 + length(rainSlope) * 0.6;
     float bio = smoothstep(0.12, 1.35, waveActivity);
     float bioCore = pow(smoothstep(0.35, 1.8, waveActivity), 1.8);
     vec3 neonCyan = vec3(0.05, 0.95, 1.0);

@@ -352,6 +352,133 @@
       transform: translateY(0);
       pointer-events: auto;
     }
+    #player {
+      position: fixed; left: 16px; bottom: 16px;
+      z-index: 4;
+      display: flex; flex-direction: column-reverse; gap: 12px;
+      padding: 12px;
+      box-sizing: border-box;
+      border-radius: 16px;
+      background: rgba(5, 22, 44, 0.84);
+      border: 1px solid rgba(224, 244, 255, 0.10);
+      backdrop-filter: blur(12px);
+      box-shadow: 0 8px 24px rgba(2, 18, 56, 0.28);
+      color: var(--ui-text);
+      transition: opacity 260ms var(--ease-ui), transform 260ms var(--ease-ui);
+    }
+    .deck-row { display: flex; align-items: center; gap: 16px; }
+    .deck { position: relative; width: 80px; height: 80px; flex-shrink: 0; }
+    #record {
+      position: relative;
+      width: 80px; height: 80px;
+      padding: 0; border: 0; border-radius: 50%;
+      background: #0b0c0e;
+      cursor: pointer;
+      box-shadow: 0 4px 10px rgba(0, 0, 0, 0.45);
+    }
+    .disc {
+      position: absolute; inset: 0;
+      border-radius: 50%;
+      background: repeating-radial-gradient(circle, #101114 0 1px, #1c1e23 1.5px, #101114 2px);
+      animation: spin 1.8s linear infinite; /* 33⅓ rpm */
+      animation-play-state: paused;
+    }
+    .disc::before {
+      content: '';
+      position: absolute; inset: 24px;
+      border-radius: 50%;
+      background: var(--label);
+      transition: background-color 400ms var(--ease-ui);
+    }
+    /* Off-centre print on the label so the rotation reads */
+    .disc::after {
+      content: '';
+      position: absolute; left: 34px; top: 29px;
+      width: 12px; height: 2px; border-radius: 1px;
+      background: rgba(255, 255, 255, 0.72);
+    }
+    /* Light on the vinyl stays still while the grooves turn under it */
+    #record::after {
+      content: '';
+      position: absolute; inset: 0;
+      border-radius: 50%;
+      background:
+        radial-gradient(circle, #d9dde2 0 2px, transparent 2.5px),
+        conic-gradient(from 20deg, transparent, rgba(190, 226, 255, 0.20) 30deg, transparent 70deg 180deg, rgba(190, 226, 255, 0.14) 215deg, transparent 250deg);
+    }
+    #player.playing .disc { animation-play-state: running; }
+    .tonearm {
+      position: absolute; top: -2px; right: -4px;
+      width: 10px; height: 52px;
+      transform-origin: 5px 5px;
+      transform: rotate(-12deg);
+      transition: transform 600ms var(--ease-ui);
+      pointer-events: none;
+    }
+    .tonearm::before {
+      content: '';
+      position: absolute; left: 4px; top: 5px;
+      width: 2px; height: 42px;
+      background: #c9ced6;
+    }
+    .tonearm::after {
+      content: '';
+      position: absolute; left: 2px; bottom: 0;
+      width: 6px; height: 10px; border-radius: 2px;
+      background: #e8ebef;
+    }
+    #player.playing .tonearm { transform: rotate(22deg); }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .player-info { display: flex; flex-direction: column; gap: 4px; width: 176px; }
+    #track-title { font-size: 14px; font-weight: 500; line-height: 20px; }
+    #track-mood { font-size: 12px; line-height: 16px; color: var(--ui-text-muted); white-space: nowrap; }
+    .transport { display: flex; gap: 4px; margin-top: 4px; margin-left: -8px; }
+    .icon-btn {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 32px; height: 32px;
+      padding: 0; border: 0; border-radius: 8px;
+      background: transparent;
+      color: var(--ui-text);
+      cursor: pointer;
+      transition: background-color 140ms var(--ease-ui), transform 120ms var(--ease-ui);
+    }
+    .icon-btn:hover { background: rgba(255, 255, 255, 0.10); }
+    .icon-btn:active { transform: scale(0.96); }
+    #track-play { background: var(--ui-text); color: #05162c; }
+    #track-play:hover { background: #ffffff; }
+    #track-play .icon-pause, #player.playing #track-play .icon-play { display: none; }
+    #player.playing #track-play .icon-pause { display: block; }
+    #player-more { margin-left: auto; }
+    #player-more .chevron { transform: rotate(180deg); }
+    #player.open #player-more .chevron { transform: none; }
+    #record:focus-visible, .icon-btn:focus-visible, #volume:focus-visible {
+      outline: 2px solid var(--ui-focus);
+      outline-offset: 2px;
+    }
+    #player-extra { display: flex; flex-direction: column; gap: 12px; }
+    #player-extra[hidden] { display: none; }
+    #track-list { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; width: 272px; }
+    #track-list .seg-btn { height: 32px; padding: 0 8px; }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--label); flex-shrink: 0; }
+    .volume { display: flex; align-items: center; gap: 8px; color: var(--ui-text-muted); }
+    #volume { flex: 1; margin: 0; accent-color: #dcefff; cursor: pointer; }
+    body.zen-mode #player { opacity: 0; transform: translateY(8px); pointer-events: none; }
+    body.zen-mode #player * { pointer-events: none !important; }
+    @media (prefers-reduced-motion: reduce) {
+      .disc { animation: none; }
+      .tonearm { transition: none; }
+    }
+    @media (max-width: 600px) {
+      #player { left: 12px; bottom: 12px; }
+      #player:not(.open) .deck-row { gap: 8px; }
+      #player:not(.open) .player-info { width: auto; }
+      #player:not(.open) #track-title,
+      #player:not(.open) #track-mood,
+      #player:not(.open) #track-prev,
+      #player:not(.open) #track-play,
+      #player:not(.open) #track-next { display: none; }
+      #player:not(.open) .transport { margin: 0; }
+    }
     @keyframes drawer-enter {
       from {
         opacity: 0;
@@ -632,6 +759,9 @@
             <button id="koi-toggle" class="seg-btn active" type="button" aria-pressed="true" title="Toggle koi (K)">
               <span class="btn-label">Koi</span><kbd class="kbd" aria-hidden="true">K</kbd>
             </button>
+            <button id="feed-button" class="seg-btn" type="button" title="Sprinkle fish food (F drops it at the pointer)">
+              <span class="btn-label">Feed</span><kbd class="kbd" aria-hidden="true">F</kbd>
+            </button>
           </div>
         </section>
 
@@ -686,6 +816,57 @@
       <button id="cam-toggle" class="pill hidden" type="button" aria-pressed="true" data-glass-radius="10">Hide camera</button>
     </div>
   </div>
+
+  <section id="player" aria-label="Record player">
+    <div class="deck-row">
+      <div class="deck">
+        <button id="record" type="button"><span class="disc"></span></button>
+        <span class="tonearm" aria-hidden="true"></span>
+      </div>
+      <div class="player-info">
+        <div id="track-title"></div>
+        <div id="track-mood"></div>
+        <div class="transport">
+          <button id="track-prev" class="icon-btn" type="button" aria-label="Previous track" title="Previous track">
+            <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polygon points="19 20 9 12 19 4 19 20" />
+              <line x1="5" y1="19" x2="5" y2="5" />
+            </svg>
+          </button>
+          <button id="track-play" class="icon-btn" type="button">
+            <svg class="ui-icon icon-play" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <polygon points="7 4 20 12 7 20 7 4" />
+            </svg>
+            <svg class="ui-icon icon-pause" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <rect x="6" y="4" width="4" height="16" rx="1" />
+              <rect x="14" y="4" width="4" height="16" rx="1" />
+            </svg>
+          </button>
+          <button id="track-next" class="icon-btn" type="button" aria-label="Next track" title="Next track (N)">
+            <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polygon points="5 4 15 12 5 20 5 4" />
+              <line x1="19" y1="5" x2="19" y2="19" />
+            </svg>
+          </button>
+          <button id="player-more" class="icon-btn" type="button" aria-expanded="false" aria-controls="player-extra" aria-label="Records and volume" title="Records and volume">
+            <svg class="chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="6 9 12 15 18 9" />
+            </svg>
+          </button>
+        </div>
+      </div>
+    </div>
+    <div id="player-extra" hidden>
+      <div id="track-list" role="group" aria-label="Choose a record"></div>
+      <label class="volume">
+        <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+          <path d="M15.5 8.5a5 5 0 0 1 0 7" />
+        </svg>
+        <input id="volume" type="range" min="0" max="100" step="1" aria-label="Music volume" />
+      </label>
+    </div>
+  </section>
 
   <video id="cam" class="hidden" playsinline autoplay muted></video>
   <script type="module" src="/src/main.js"></script>

@@ -147,7 +147,9 @@ export function createRain({ rng = Math.random } = {}) {
     const hit = rayPlaneY(ray.origin, ray.dir, 0);
     const tx = hit ? hit[0] : (rng() * 2.4 - 1.2);
     const tz = hit ? hit[2] : (rng() * 1.4 - 0.7);
-    const depth = 0.35 + rng() * 0.65;
+    // Mostly fine distant drizzle, fewer bright drops, and the odd soft blur close to the eye
+    const depth = Math.pow(rng(), 1.6);
+    const near = rng() < 0.05;
     const startHeight = 0.95 + rng() * 0.35;
     return {
       tx,
@@ -155,10 +157,10 @@ export function createRain({ rng = Math.random } = {}) {
       startHeight,
       h: randomHeight ? rng() * startHeight : startHeight,
       depth,
-      speed: 2.1 + depth * 1.4 + rng() * 0.4,
-      length: 0.12 + depth * 0.12,
-      width: 1.05 + depth * 1.0,
-      alpha: 0.36 + depth * 0.42,
+      speed: 2.6 + depth * 1.8 + rng() * 0.4,
+      length: (0.08 + depth * 0.16) * (near ? 1.6 : 1),
+      width: (0.6 + depth * 0.8) * (near ? 2.4 : 1),
+      alpha: (0.16 + depth * 0.34) * (near ? 0.5 : 1),
     };
   }
 
@@ -197,7 +199,7 @@ export function createRain({ rng = Math.random } = {}) {
   }
 
   function spawnSplash(x, y, z, intensity) {
-    const beadCount = 4 + Math.floor(rng() * 2);
+    const beadCount = 3 + Math.floor(rng() * 4);
     const beads = [];
     for (let i = 0; i < beadCount; i++) {
       const theta = ((i + 0.5) / beadCount) * Math.PI * 2 + (rng() - 0.5) * 0.6;
@@ -206,7 +208,7 @@ export function createRain({ rng = Math.random } = {}) {
         vx: Math.cos(theta) * vr,
         vy: (0.34 + rng() * 0.24) * intensity,
         vz: Math.sin(theta) * vr,
-        size: 1.15 + rng() * 1.1,
+        size: 0.7 + rng() * 0.8,
       });
     }
     splashes.push({
@@ -291,8 +293,11 @@ export function createRain({ rng = Math.random } = {}) {
       if (!enabled && ambientAlpha < 0.005) ambientAlpha = 0;
 
       const mvp = mvpOverride || buildMvp(camera, aspect);
-      const windX = RAIN.windX ?? -0.06;
-      const windZ = RAIN.windZ ?? 0.02;
+      // Slow gusts lean the rain and thicken it into passing squalls
+      const gust = Math.sin(nowMs * 0.00037) * 0.6 + Math.sin(nowMs * 0.0011 + 1.7) * 0.4;
+      const windX = (RAIN.windX ?? -0.06) + gust * 0.045;
+      const windZ = (RAIN.windZ ?? 0.02) + gust * 0.018;
+      const squall = 0.85 + gust * 0.15;
 
       if (enabled) {
         ensureAmbientPool(camera, aspect);
@@ -379,7 +384,7 @@ export function createRain({ rng = Math.random } = {}) {
             dx: seg.dx,
             dy: seg.dy,
             width: d.width * depthScale,
-            alpha: d.alpha * ambientAlpha * topFade * bottomFade,
+            alpha: d.alpha * ambientAlpha * squall * topFade * bottomFade,
             isPrimary: false,
           });
         }

@@ -58,7 +58,7 @@ function drawRainSplashes(ctx, splashes, width, height, theme) {
       if (hasEllipse) {
         ctx.beginPath();
         ctx.ellipse(x, y, ringR, ringR * ringAspect, 0, 0, Math.PI * 2);
-        ctx.strokeStyle = rgbaFromRgb(rainRgb, fade * 0.48);
+        ctx.strokeStyle = rgbaFromRgb(rainRgb, fade * 0.34);
         ctx.lineWidth = Math.max(0.75, (1.6 - t * 0.9) * scale);
         ctx.stroke();
 
@@ -77,7 +77,7 @@ function drawRainSplashes(ctx, splashes, width, height, theme) {
         ctx.scale(1, ringAspect);
         ctx.beginPath();
         ctx.arc(0, 0, ringR, 0, Math.PI * 2);
-        ctx.strokeStyle = rgbaFromRgb(rainRgb, fade * 0.48);
+        ctx.strokeStyle = rgbaFromRgb(rainRgb, fade * 0.34);
         ctx.lineWidth = Math.max(0.75, (1.6 - t * 0.9) * scale);
         ctx.stroke();
 
@@ -92,6 +92,22 @@ function drawRainSplashes(ctx, splashes, width, height, theme) {
         }
         ctx.restore();
       }
+    }
+
+    // Rebound jet: a thin column of water shoots up from a raindrop impact and drops back
+    if (s.showRing !== false && t < 0.6 && hasMoveTo && typeof ctx.lineTo === 'function') {
+      const rise = Math.sin((t / 0.6) * Math.PI);
+      const top = y - rise * 11 * scale;
+      ctx.strokeStyle = rgbaFromRgb(tipRgb, rise * 0.7);
+      ctx.lineWidth = 1.2 * scale;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x, top);
+      ctx.stroke();
+      ctx.fillStyle = rgbaFromRgb(tipRgb, rise * 0.85);
+      ctx.beginPath();
+      ctx.arc(x, top, 1.3 * scale, 0, Math.PI * 2);
+      ctx.fill();
     }
 
     // Airborne glistening crown droplets arcing upward from impact (batched into 2 fills)
@@ -146,6 +162,24 @@ function drawRainSplashes(ctx, splashes, width, height, theme) {
   }
 }
 
+function drawFoodPellets(ctx, pellets, theme) {
+  // Pellets dim with the scene so they don't glow at night
+  const light = Math.min(1, 0.45 + (theme?.sunIntensity ?? 1.5) * 0.4);
+  const shade = (r, g, b) => `rgb(${Math.round(r * light)}, ${Math.round(g * light)}, ${Math.round(b * light)})`;
+  const disc = (x, y, r, fill) => {
+    ctx.fillStyle = fill;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+  };
+  for (const p of pellets) {
+    const r = p.radiusPx * 0.72;
+    disc(p.shadowX ?? p.x + r * 0.7, p.shadowY ?? p.y + r * 0.9, r * 1.1, 'rgba(4, 22, 58, 0.24)');
+    disc(p.x, p.y, r, shade(136, 78, 36));
+    disc(p.x - r * 0.28, p.y - r * 0.3, r * 0.45, shade(214, 152, 82));
+  }
+}
+
 function drawLightningFlash(ctx, lightning, width, height) {
   if (!lightning || !(lightning.intensity > 0.01)) return;
   const flash = Math.min(1, lightning.intensity);
@@ -168,7 +202,8 @@ function drawLightningFlash(ctx, lightning, width, height) {
 }
 
 // Reusable bucket arrays for batched ambient rain streaks
-const RAIN_BUCKET_ALPHA = [0.26, 0.50, 0.78];
+const RAIN_BUCKET_ALPHA = [0.2, 0.34, 0.52];
+const RAIN_BUCKET_WIDTH = [0.7, 1.0, 1.35];
 const rainBuckets = [[], [], []];
 const primaryRainStreaks = [];
 
@@ -205,14 +240,17 @@ function drawRainStreaks(ctx, streaks, width, height, theme, lightningIntensity 
 
     if (d.isPrimary) {
       primaryRainStreaks.push(x1, y1, x2, y2, d.width || 1.4, alpha);
+    } else if (d.width > 2.4) {
+      // Out-of-focus drops near the eye: wide and barely there
+      primaryRainStreaks.push(x1, y1, x2, y2, d.width, alpha);
     } else {
-      const bucketIdx = alpha < 0.36 ? 0 : (alpha < 0.64 ? 1 : 2);
+      const bucketIdx = alpha < 0.26 ? 0 : (alpha < 0.4 ? 1 : 2);
       rainBuckets[bucketIdx].push(x1, y1, x2, y2);
     }
   }
   if (shadowCount > 0) {
-    ctx.strokeStyle = 'rgba(4, 22, 58, 0.13)';
-    ctx.lineWidth = 2.2;
+    ctx.strokeStyle = 'rgba(4, 22, 58, 0.1)';
+    ctx.lineWidth = 1.6;
     ctx.stroke();
   }
 
@@ -222,7 +260,7 @@ function drawRainStreaks(ctx, streaks, width, height, theme, lightningIntensity 
     if (arr.length === 0) continue;
     const bucketAlpha = RAIN_BUCKET_ALPHA[b];
 
-    ctx.lineWidth = b === 0 ? 1.0 : (b === 1 ? 1.2 : 1.4);
+    ctx.lineWidth = RAIN_BUCKET_WIDTH[b];
     ctx.strokeStyle = rgbaFromRgb(rainRgb, bucketAlpha * 0.34);
     ctx.beginPath();
     for (let i = 0; i < arr.length; i += 4) {
@@ -278,19 +316,6 @@ function drawRainStreaks(ctx, streaks, width, height, theme, lightningIntensity 
       ctx.lineWidth = lw;
       ctx.stroke();
     }
-
-    // Batch bright glistening teardrop tips for all primary raindrops into one fill
-    ctx.fillStyle = rgbaFromRgb(tipRgb, Math.min(1, 0.88 * flashBoost));
-    ctx.beginPath();
-    for (let i = 0; i < primaryRainStreaks.length; i += 6) {
-      const x2 = primaryRainStreaks[i + 2];
-      const y2 = primaryRainStreaks[i + 3];
-      const lw = primaryRainStreaks[i + 4];
-      const tipR = Math.max(1.5, lw * 0.95);
-      ctx.moveTo(x2 + tipR, y2);
-      ctx.arc(x2, y2, tipR, 0, Math.PI * 2);
-    }
-    ctx.fill();
   }
 
   ctx.restore();
@@ -1869,6 +1894,7 @@ export function createOverlay({
 
       const floaters = extra && Array.isArray(extra.floaters) ? extra.floaters : [];
       const lanterns = extra && Array.isArray(extra.lanterns) ? extra.lanterns : [];
+      const food = extra && Array.isArray(extra.food) ? extra.food : [];
       const rainVisuals = extra && extra.rain ? extra.rain : null;
       const rainSplashes = rainVisuals && Array.isArray(rainVisuals.splashes) ? rainVisuals.splashes : [];
       const extraSplashes = extra && Array.isArray(extra.splashes) ? extra.splashes : [];
@@ -1885,6 +1911,7 @@ export function createOverlay({
       }
 
       const hasContent = floaters.length > 0
+        || food.length > 0
         || lanterns.length > 0
         || allSplashes.length > 0
         || hasLightning
@@ -1906,7 +1933,7 @@ export function createOverlay({
       ctx.clearRect(0, 0, cssWidth, cssHeight);
 
       // Draw floating blossoms, water lanterns & surface splashes (rain + touch/hand) clipped behind floating buttons
-      if (floaters.length > 0 || lanterns.length > 0 || allSplashes.length > 0) {
+      if (floaters.length > 0 || food.length > 0 || lanterns.length > 0 || allSplashes.length > 0) {
         const shouldClip = occluders.length > 0 && typeof ctx.clip === 'function' && typeof ctx.rect === 'function';
         if (shouldClip) {
           ctx.save();
@@ -1916,6 +1943,9 @@ export function createOverlay({
             tracePillPath(ctx, pill);
           }
           ctx.clip('evenodd');
+        }
+        if (food.length > 0) {
+          drawFoodPellets(ctx, food, extra.theme);
         }
         for (let i = 0; i < floaters.length; i++) {
           drawBlossom(ctx, floaters[i], extra.theme, spriteCache, dpr);
